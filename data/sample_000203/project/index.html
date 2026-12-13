@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>TYPE IN MOTION — 动态排版动效</title>
+<style>
+  html,body{margin:0;padding:0;background:#111318;overflow:hidden;}
+  canvas{display:block;width:1920px;height:1080px;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/* sample_000203 — 动态排版 / Kinetic Typography
+   风格：深灰底，奶油白大字 + 荧光橘强调，文字块逐行揭示、字距收缩、
+   色块穿插、滚动字幕带。与几何/数据两组视觉语言完全不同。确定性逐帧。 */
+const c=document.getElementById('c'), x=c.getContext('2d');
+const W=1920,H=1080;
+const clamp01=t=>t<0?0:(t>1?1:t);
+const seg=(u,a,b)=>clamp01((u-a)/(b-a));
+const easeOut=t=>1-Math.pow(1-t,3);
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const C={bg:'#111318',cream:'#F3EDE1',orange:'#FF6B35',yellow:'#FFD23F',dim:'#6E7278',teal:'#2EC4B6'};
+
+// 逐字间距绘制（字距随 t 收缩）
+function tracked(text,px,py,size,color,alpha,tracking,weight){
+  x.save(); x.globalAlpha=alpha; x.fillStyle=color;
+  x.font=(weight||900)+' '+size+'px "Arial Black","Microsoft YaHei",sans-serif';
+  x.textBaseline='alphabetic';
+  let cx=px;
+  for(const ch of text){ x.fillText(ch,cx,py); cx+=x.measureText(ch).width+tracking; }
+  x.restore();
+}
+
+// 遮罩逐字揭示
+function reveal(text,px,py,size,color,progress,weight){
+  const chars=[...text];
+  const widths=[];
+  x.save(); x.font=(weight||900)+' '+size+'px "Arial Black","Microsoft YaHei",sans-serif';
+  let tot=0; for(const ch of chars){ const w=x.measureText(ch).width; widths.push(w); tot+=w; }
+  x.restore();
+  let cx=px;
+  for(let i=0;i<chars.length;i++){
+    const p=seg(progress, i/chars.length*0.6, i/chars.length*0.6+0.4);
+    if(p<=0){ cx+=widths[i]; continue; }
+    x.save();
+    x.beginPath(); x.rect(cx-2,py-size*1.05,widths[i]*p+4,size*1.4); x.clip();
+    x.globalAlpha=1; x.fillStyle=color;
+    x.font=(weight||900)+' '+size+'px "Arial Black","Microsoft YaHei",sans-serif';
+    x.textBaseline='alphabetic'; x.fillText(chars[i],cx,py);
+    x.restore();
+    cx+=widths[i];
+  }
+  return tot;
+}
+
+function draw(t){
+  const D=12, u=clamp01(t/D);
+  x.fillStyle=C.bg; x.fillRect(0,0,W,H);
+
+  // 顶部橘色色块滑入
+  const topIn=easeOut(seg(u,0.02,0.20));
+  x.save(); x.globalAlpha=topIn; x.fillStyle=C.orange;
+  x.fillRect(0,0,420*topIn,14); x.restore();
+
+  // 主标题：两行排版（TYPE / IN MOTION），逐字揭示 + 字距收缩
+  // 一行放不下 300px 的 "TYPE IN MOTION"（约需 2400px > 1920），故拆两行
+  const h1=seg(u,0.06,0.42);
+  const track=40*(1-easeInOut(h1));
+  tracked('TYPE',150,410,280,C.cream,1,track,900);
+  reveal('IN MOTION',150,660,190,C.orange,h1,900);
+
+  // 副行：放在 TYPE 与 IN MOTION 之间的空隙（y≈455）
+  const s1=seg(u,0.30,0.52);
+  x.save(); x.globalAlpha=s1; x.fillStyle=C.dim;
+  x.fillRect(156,438,300*s1,3); x.restore();
+  tracked('排版 · 节奏 · 视觉表达',156,432,30,C.cream,s1,4,600);
+
+  // 右侧竖排装饰字（移到标题右侧空白，不压主标题）
+  const vIn=easeOut(seg(u,0.40,0.62));
+  x.save(); x.globalAlpha=vIn*0.9; x.translate(1860,120); x.rotate(Math.PI/2);
+  x.fillStyle=C.teal; x.font='800 30px "Arial Black",sans-serif';
+  x.fillText('KINETIC / 2026',0,0); x.restore();
+
+  // 三行滚动文字带（不同速度/方向）
+  const marq=seg(u,0.20,0.95);
+  const bands=[
+    {y:770,dir:1,col:C.yellow,size:34,txt:'MOTION  •  RHYTHM  •  COMPOSITION  •  TYPOGRAPHY  •  '},
+    {y:838,dir:-1,col:C.cream,size:28,txt:'视觉动效数据  ·  动态平面设计  ·  程序化生成  ·  '},
+    {y:896,dir:1,col:C.orange,size:24,txt:'FORM FOLLOWS MOTION  •  DESIGN IN SEQUENCE  •  '}
+  ];
+  for(const b of bands){
+    x.save(); x.globalAlpha=marq*0.95; x.fillStyle=b.col;
+    x.font='700 '+b.size+'px "Arial Black","Microsoft YaHei",sans-serif';
+    x.textBaseline='alphabetic';
+    const unit=x.measureText(b.txt).width;
+    const off=(b.dir*marq*520)%unit;
+    for(let px=-unit+off; px<W+unit; px+=unit) x.fillText(b.txt,px,b.y);
+    x.restore();
+  }
+
+  // 黄色圆点：规律弹跳（节奏感）
+  const dotIn=seg(u,0.5,0.7);
+  for(let i=0;i<6;i++){
+    const px=170+i*56;
+    const jump=Math.abs(Math.sin(u*Math.PI*4 + i*0.5))*20*dotIn;
+    x.save(); x.globalAlpha=dotIn; x.fillStyle=C.yellow;
+    x.beginPath(); x.arc(px,742-jump,7,0,Math.PI*2); x.fill(); x.restore();
+  }
+
+  // 结尾大色块收束
+  const fin=easeOut(seg(u,0.84,0.98));
+  x.save(); x.globalAlpha=fin*0.95; x.fillStyle=C.orange;
+  x.fillRect(0,H-40*fin,W,40*fin); x.restore();
+}
+window.seekTo=draw;
+draw(0);
+</script>
+</body>
+</html>

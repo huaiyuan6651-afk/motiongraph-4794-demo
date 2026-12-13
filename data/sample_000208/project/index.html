@@ -1,0 +1,108 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>AURORA — 极光流场动效</title>
+<style>html,body{margin:0;padding:0;background:#050B14;overflow:hidden}canvas{display:block;width:1920px;height:1080px}</style>
+</head><body><canvas id="c" width="1920" height="1080"></canvas><script>
+/* sample_000208 — 四幕：流线场-极光帘幕-粒子漩涡-星散，青蓝紫粉渐变 确定性逐帧，window.seekTo(t) */
+
+const c=document.getElementById('c'),x=c.getContext('2d');
+const W=1920,H=1080,TAU=Math.PI*2;
+const clamp01=t=>t<0?0:(t>1?1:t);
+const seg=(u,a,b)=>clamp01((u-a)/(b-a));
+const easeOut=t=>1-Math.pow(1-t,3);
+const easeIn=t=>t*t*t;
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const lerp=(a,b,t)=>a+(b-a)*t;
+function rnd(i,s){const v=Math.sin((i+1)*127.1+(s||0)*311.7)*43758.5453;return v-Math.floor(v);}
+function fill(bg){x.fillStyle=bg;x.fillRect(0,0,W,H);}
+function disc(px,py,r,col,a){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.beginPath();x.arc(px,py,Math.max(0,r),0,TAU);x.fill();x.restore();}
+function ring(px,py,r,col,w,a,arc){x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.beginPath();x.arc(px,py,Math.max(0,r),0,arc||TAU);x.stroke();x.restore();}
+function rect(px,py,w,h,col,a){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.fillRect(px,py,w,h);x.restore();}
+function line(x1,y1,x2,y2,col,w,a){x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();}
+function txt(s,px,py,size,col,a,align,weight){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.font=(weight||700)+' '+size+'px "Arial Black","Microsoft YaHei",sans-serif';x.textAlign=align||'left';x.textBaseline='middle';x.fillText(s,px,py);x.restore();}
+function glow(px,py,r,col,a){const g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,TAU);x.fill();x.restore();}
+function trail(pts,col,w,a){if(pts.length<2)return;x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.lineJoin='round';x.lineCap='round';x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)x.lineTo(pts[i][0],pts[i][1]);x.stroke();x.restore();}
+function bez(p0,p1,p2,p3,t){const mt=1-t;return [mt*mt*mt*p0[0]+3*mt*mt*t*p1[0]+3*mt*t*t*p2[0]+t*t*t*p3[0],mt*mt*mt*p0[1]+3*mt*mt*t*p1[1]+3*mt*t*t*p2[1]+t*t*t*p3[1]];}
+function chapterLabel(name,idx,total){
+  const y=1010;
+  rect(90,y-18,4,34,'#fff',.5);
+  txt(name,110,y,26,'#fff',.8,'left',600);
+  for(let i=0;i<total;i++) disc(1560+i*36,y,i===idx?'#fff':'#fff',i===idx?.95:.25,7);
+}
+
+
+const D=60;
+const AUR=['#3DDC97','#22D3EE','#818CF8','#F472B6'];
+function draw(t){
+  const u=clamp01(t/D);
+  fill('#050B14');
+  const st=Math.min(3,Math.floor(u*4)),su=(u*4)%1;
+  // 章节切换保持内容可见（下限0.55），避免无交叉过渡的黑场空镜
+  const fade=0.55+0.45*Math.min(seg(su,0,0.06),seg(1-su,0,0.06));
+  // 背景星
+  for(let i=0;i<90;i++){const a=rnd(i,1)*W,b=rnd(i,2)*H;disc(a,b,1,'#9ab',0.1+0.2*Math.abs(Math.sin(u*3+i)));}
+  x.save();x.globalAlpha=0.85;
+  if(st===0){
+    // 流线场：多层正弦流线横向推进
+    for(let k=0;k<26;k++){
+      const baseY=120+k*34, pts=[];
+      for(let px=0;px<=W;px+=24){
+        const py=baseY+Math.sin(px*0.004+u*2+k*0.35)*46+Math.sin(px*0.0015-u*1.2)*30;
+        pts.push([px,py]);
+      }
+      trail(pts,AUR[k%4],2,0.35*fade);
+    }
+  } else if(st===1){
+    // 极光带：窄辉光(0.15/60) + 清晰竖向骨架线，避免失焦重影
+    for(let k=0;k<9;k++){
+      const bx=180+k*190;
+      const sway=Math.sin(u*2+k)*70;
+      const spine=[];
+      for(let j=0;j<16;j++){
+        const py=140+j*52;
+        const px=bx+sway*Math.sin(j*0.3+u*2);
+        const col=AUR[(k+j)%4];
+        glow(px,py,60,col,0.15*fade);
+        spine.push([px,py]);
+      }
+      trail(spine,AUR[k%4],2.5,0.5*fade);
+      for(let q=0;q<3;q++){
+        const j=Math.floor((su*1.4+q/3*16)%16);
+        disc(spine[j][0],spine[j][1],3.5,'#fff',0.8*fade);
+      }
+    }
+  } else if(st===2){
+    // 漩涡：粒子沿螺旋向心
+    const cx=W/2,cy=H/2;
+    glow(cx,cy,380,'#22D3EE',0.14*fade);
+    for(let i=0;i<320;i++){
+      const a=i*2.399+su*4;
+      const rr=lerp(40,460,rnd(i,3))*(1-0.25*su);
+      const px=cx+Math.cos(a)*rr, py=cy+Math.sin(a)*rr*0.7;
+      disc(px,py,1.5+rnd(i,5)*2,AUR[i%4],0.5*fade);
+    }
+    x.save();x.globalAlpha=0.3*fade;x.strokeStyle='#22D3EE';x.lineWidth=2;
+    for(let s=0;s<6;s++){x.beginPath();
+      for(let k=0;k<100;k++){const a=k*0.12+su*3+s*1.0,rr=k*4.6;
+        const px=cx+Math.cos(a)*rr,py=cy+Math.sin(a)*rr*0.7;k?x.lineTo(px,py):x.moveTo(px,py);}
+      x.stroke();}
+    x.restore();
+  } else {
+    // 星散：中心爆发向外
+    const cx=W/2,cy=H/2;
+    for(let i=0;i<280;i++){
+      const a=rnd(i,7)*TAU, spd=0.3+rnd(i,8)*0.7;
+      const rr=lerp(150,760,clamp01(su*spd*1.6));
+      const px=cx+Math.cos(a)*rr,py=cy+Math.sin(a)*rr;
+      const al=fade*(1-clamp01((rr-400)/400));
+      glow(px,py,14,AUR[i%4],0.3*al);disc(px,py,2.5,AUR[i%4],al);
+    }
+  }
+  x.restore();
+  const names=['FLOW / FIELD','AURORA / VEIL','VORTEX / SPIRAL','DISPERSE / STARS'];
+  const titleA=seg(u,0,0.02);
+  txt(names[st],100,968,50,'#eaf6ff',titleA*0.95,'left',900);
+  txt('极光流场 · 四幕程序化动效',104,1014,22,'#6fbfa8',titleA*0.8,'left',500);
+  for(let i=0;i<4;i++) disc(1840,300+i*54,i===st?8:5,i<=st?'#22D3EE':'#345',i<=st?0.95:0.4);
+}
+
+window.seekTo=draw;draw(0);
+</script></body></html>

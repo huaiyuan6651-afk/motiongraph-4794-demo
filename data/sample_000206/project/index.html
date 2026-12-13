@@ -1,0 +1,98 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>FLOW — 数据流线动效</title>
+<style>html,body{margin:0;padding:0;background:#061410;overflow:hidden}canvas{display:block;width:1920px;height:1080px}</style>
+</head><body><canvas id="c" width="1920" height="1080"></canvas><script>
+/* sample_000206 — 五条贝塞尔流线汇聚：生长→节点脉冲→粒子奔跑与数据标签 确定性逐帧，window.seekTo(t) */
+
+const c=document.getElementById('c'),x=c.getContext('2d');
+const W=1920,H=1080,TAU=Math.PI*2;
+const clamp01=t=>t<0?0:(t>1?1:t);
+const seg=(u,a,b)=>clamp01((u-a)/(b-a));
+const easeOut=t=>1-Math.pow(1-t,3);
+const easeIn=t=>t*t*t;
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const lerp=(a,b,t)=>a+(b-a)*t;
+function rnd(i,s){const v=Math.sin((i+1)*127.1+(s||0)*311.7)*43758.5453;return v-Math.floor(v);}
+function fill(bg){x.fillStyle=bg;x.fillRect(0,0,W,H);}
+function disc(px,py,r,col,a){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.beginPath();x.arc(px,py,Math.max(0,r),0,TAU);x.fill();x.restore();}
+function ring(px,py,r,col,w,a,arc){x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.beginPath();x.arc(px,py,Math.max(0,r),0,arc||TAU);x.stroke();x.restore();}
+function rect(px,py,w,h,col,a){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.fillRect(px,py,w,h);x.restore();}
+function line(x1,y1,x2,y2,col,w,a){x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();}
+function txt(s,px,py,size,col,a,align,weight){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.font=(weight||700)+' '+size+'px "Arial Black","Microsoft YaHei",sans-serif';x.textAlign=align||'left';x.textBaseline='middle';x.fillText(s,px,py);x.restore();}
+function glow(px,py,r,col,a){const g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,TAU);x.fill();x.restore();}
+function trail(pts,col,w,a){if(pts.length<2)return;x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.lineJoin='round';x.lineCap='round';x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)x.lineTo(pts[i][0],pts[i][1]);x.stroke();x.restore();}
+function bez(p0,p1,p2,p3,t){const mt=1-t;return [mt*mt*mt*p0[0]+3*mt*mt*t*p1[0]+3*mt*t*t*p2[0]+t*t*t*p3[0],mt*mt*mt*p0[1]+3*mt*mt*t*p1[1]+3*mt*t*t*p2[1]+t*t*t*p3[1]];}
+function chapterLabel(name,idx,total){
+  const y=1010;
+  rect(90,y-18,4,34,'#fff',.5);
+  txt(name,110,y,26,'#fff',.8,'left',600);
+  for(let i=0;i<total;i++) disc(1560+i*36,y,i===idx?'#fff':'#fff',i===idx?.95:.25,7);
+}
+
+
+const D=30;
+const SRC=['#00D68F','#38BDF8','#FF8C42','#F472B6'];
+function draw(t){
+  const u=clamp01(t/D);
+  fill('#061410');
+  // 背景细网格
+  x.save();x.globalAlpha=.12;x.strokeStyle='#1c4';x.lineWidth=1;
+  for(let gx=120;gx<W;gx+=120){x.beginPath();x.moveTo(gx,0);x.lineTo(gx,H);x.stroke();}
+  for(let gy=90;gy<H;gy+=90){x.beginPath();x.moveTo(0,gy);x.lineTo(W,gy);x.stroke();}
+  x.restore();
+  const N=5;
+  const flows=[];
+  for(let i=0;i<N;i++){
+    const sy=200+i*165;
+    const p0=[100,sy],p1=[620,sy+(rnd(i,1)-.5)*180];
+    const p2=[1300,sy+(rnd(i,2)-.5)*240],p3=[1820,540+(i-(N-1)/2)*70];
+    flows.push([p0,p1,p2,p3,SRC[i%SRC.length]]);
+  }
+  // 阶段：0-10 流线生长，10-20 节点脉冲，20-30 粒子奔跑
+  const stage=u<1/3?0:(u<2/3?1:2),su=(u*3)%1;
+  // 流线全程常驻满幅（章节切换不缩回零点），首幕仅做一次生长入场
+  const grow=stage===0?easeOut(seg(su,0,0.75)):1;
+  for(let i=0;i<flows.length;i++){
+    const [p0,p1,p2,p3,col]=flows[i];
+    const pts=[];for(let k=0;k<=60;k++)pts.push(bez(p0,p1,p2,p3,k/60*grow));
+    trail(pts,col,3,0.35);
+    // 端点节点
+    glow(p0[0],p0[1],26,col,0.5);disc(p0[0],p0[1],8,col,1);
+    glow(p3[0],p3[1],26,col,0.5);disc(p3[0],p3[1],8,col,1);
+    // 粒子奔跑
+    if(stage>=1){
+      const pn=6;
+      for(let j=0;j<pn;j++){
+        const ph=(su*1.4+j/pn+i*0.13)%1;
+        const p=bez(p0,p1,p2,p3,ph);
+        glow(p[0],p[1],16,col,0.6);disc(p[0],p[1],4,'#fff',1);
+      }
+    }
+    // 节点脉冲
+    if(stage===1){
+      const pulse=0.5+0.5*Math.sin(su*TAU*3+i);
+      ring(p3[0],p3[1],18+pulse*26,col,4,0.7*(1-pulse*0.6));
+      ring(p3[0],p3[1],10+((1-pulse))*30,col,2,0.4*pulse);
+      for(let q=0;q<3;q++){
+        const ph=(su*1.2+q/3+i*0.11)%1;
+        const pp=bez(p0,p1,p2,p3,ph);
+        ring(pp[0],pp[1],12,col,2,0.45);
+        disc(pp[0],pp[1],5,'#fff',0.9);
+      }
+    }
+  }
+  // 数据标签
+  if(stage===2){
+    for(let i=0;i<flows.length;i++){
+      const p=bez(flows[i][0],flows[i][1],flows[i][2],flows[i][3],0.5);
+      const val=Math.floor(seg(su,0.1+i*0.05,0.7)*9000+1000);
+      txt(val.toLocaleString('en-US'),p[0],p[1]-20,22,'#eafff6',seg(su,0.15,0.5),'center',700);
+    }
+  }
+  const titleA=seg(u,0,0.03);
+  txt(['STREAM / BUILD','PULSE / NODE','FLOW / PACKETS'][stage],1820,110,52,'#eafff6',titleA,'right',900);
+  txt('数据流线 · 桑基式汇聚',1816,166,22,'#4fd6a8',titleA,'right',500);
+  for(let i=0;i<3;i++) rect(1820-i*54,1006,42,6,i<=stage?'#4fd6a8':'#2c5548',titleA*(i===stage?0.95:0.4));
+}
+
+window.seekTo=draw;draw(0);
+</script></body></html>

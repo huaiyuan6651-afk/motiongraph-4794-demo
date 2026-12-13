@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PULSE — 数据可视化动效</title>
+<style>
+  html,body{margin:0;padding:0;background:#0E1116;overflow:hidden;}
+  canvas{display:block;width:1920px;height:1080px;}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/* sample_000202 — 数据可视化 / 程序化动效
+   风格：深色仪表盘，青绿+品红双色，网格、柱状、折线、数字滚动依次生长，
+   有明确数据表达与设计节奏。确定性逐帧，seekTo(t) 可控。 */
+const c = document.getElementById('c');
+const x = c.getContext('2d');
+const W=1920,H=1080;
+const clamp01=t=>t<0?0:(t>1?1:t);
+const seg=(u,a,b)=>clamp01((u-a)/(b-a));
+const easeOut=t=>1-Math.pow(1-t,3);
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+const C={bg:'#0E1116',panel:'#151A21',grid:'#232B35',cy:'#3DDC97',mg:'#FF4D8D',
+         tx:'#E8EDF2',dim:'#6B7785',yl:'#F7C948'};
+
+// 固定伪随机（确定性），仅用于柱高/点位，不随帧变
+function rnd(i){ const v=Math.sin(i*127.1+311.7)*43758.5453; return v-Math.floor(v); }
+
+function panel(px,py,pw,ph,alpha){
+  x.save(); x.globalAlpha=alpha; x.fillStyle=C.panel;
+  x.beginPath(); x.roundRect(px,py,pw,ph,18); x.fill();
+  x.strokeStyle=C.grid; x.lineWidth=2; x.stroke(); x.restore();
+}
+
+function gridLines(px,py,pw,ph,alpha){
+  x.save(); x.globalAlpha=alpha; x.strokeStyle=C.grid; x.lineWidth=1;
+  for(let i=1;i<6;i++){ const gy=py+ph*i/6; x.beginPath(); x.moveTo(px,gy); x.lineTo(px+pw,gy); x.stroke(); }
+  x.restore();
+}
+
+function txt(s,px,py,size,color,alpha,weight){
+  x.save(); x.globalAlpha=alpha; x.fillStyle=color;
+  x.font=(weight||600)+' '+size+'px "Consolas","Microsoft YaHei",monospace';
+  x.textBaseline='middle'; x.fillText(s,px,py); x.restore();
+}
+
+function draw(t){
+  const D=12, u=clamp01(t/D);
+  x.fillStyle=C.bg; x.fillRect(0,0,W,H);
+
+  // 顶部标题区
+  const hIn=seg(u,0.02,0.16);
+  x.save(); x.globalAlpha=hIn; x.fillStyle=C.cy; x.fillRect(90,86,10,44); x.restore();
+  txt('PULSE / SIGNALS',118,108,44,C.tx,hIn,800);
+  txt('程序化数据可视化 · 实时信号',120,158,24,C.dim,hIn,500);
+  txt('LIVE',1720,110,26,seg(u,0.1,0.2)>0.5?C.cy:C.dim,hIn,700);
+
+  // ===== 左：柱状图 =====
+  const p1=easeOut(seg(u,0.10,0.30));
+  panel(90,230,820,470,p1); gridLines(120,270,760,380,p1*0.9);
+  txt('THROUGHPUT',120,258,22,C.dim,p1,600);
+  const bars=12, base=650, bw=44, gap=18, x0=140;
+  const barGrow=easeOut(seg(u,0.22,0.62));
+  for(let i=0;i<bars;i++){
+    const hgt=(0.25+0.7*rnd(i))*340*barGrow;
+    const bx=x0+i*(bw+gap);
+    const g=x.createLinearGradient(0,base-hgt,0,base);
+    g.addColorStop(0,C.cy); g.addColorStop(1,'#1B6E52');
+    x.save(); x.globalAlpha=p1; x.fillStyle=g;
+    x.fillRect(bx,base-hgt,bw,hgt); x.restore();
+  }
+  txt('0',100,base+22,18,C.dim,p1,500);
+
+  // ===== 右：折线图 =====
+  const p2=easeOut(seg(u,0.20,0.40));
+  panel(950,230,880,470,p2); gridLines(980,270,820,380,p2*0.9);
+  txt('SIGNAL TRACE',980,258,22,C.dim,p2,600);
+  const pts=[];
+  for(let i=0;i<16;i++){
+    const px=990+i*(820/15);
+    const py=610-(0.15+0.7*rnd(i+50))*300
+             - 60*Math.sin(i*0.7+u*2.2)*seg(u,0.4,0.9);
+    pts.push([px,py]);
+  }
+  const lineGrow=seg(u,0.34,0.70);
+  const showN=Math.max(1,Math.floor(lineGrow*(pts.length-1))+1);
+  x.save(); x.globalAlpha=p2; x.strokeStyle=C.mg; x.lineWidth=5;
+  x.lineJoin='round'; x.beginPath(); x.moveTo(pts[0][0],pts[0][1]);
+  for(let i=1;i<showN;i++) x.lineTo(pts[i][0],pts[i][1]);
+  x.stroke(); x.restore();
+  // 游走光点
+  const dotI=Math.min(showN-1,Math.floor(lineGrow*(pts.length-1)));
+  if(showN>1){
+    const [dx,dy]=pts[dotI];
+    x.save(); x.globalAlpha=p2; x.fillStyle=C.tx;
+    x.shadowColor=C.mg; x.shadowBlur=24;
+    x.beginPath(); x.arc(dx,dy,9,0,Math.PI*2); x.fill(); x.restore();
+  }
+
+  // ===== 底部三个指标卡 + 数字滚动 =====
+  const p3=easeOut(seg(u,0.44,0.62));
+  const cards=[['ACTIVE NODES',1248,0,C.cy],['AVG LATENCY',86,0,C.yl],['PACKETS/s',39218,0,C.mg]];
+  const cardX=[90,750,1410], cw=600;
+  for(let i=0;i<3;i++){
+    panel(cardX[i],738,cw,220,p3);
+    const [name,target,col]=cards[i];
+    const val=easeOut(seg(u,0.52+i*0.06,0.86))*target;
+    txt(name,cardX[i]+28,782,22,C.dim,p3,600);
+    txt(Math.floor(val).toLocaleString('en-US'),cardX[i]+28,860,66,col,p3,800);
+    const spark=seg(u,0.6,0.92);
+    x.save(); x.globalAlpha=p3*spark; x.strokeStyle=col; x.lineWidth=3; x.beginPath();
+    for(let k=0;k<20;k++){
+      const sx=cardX[i]+28+k*28, sy=930-(0.2+0.6*rnd(k+i*9))*54*spark;
+      k?x.lineTo(sx,sy):x.moveTo(sx,sy);
+    }
+    x.stroke(); x.restore();
+  }
+
+  // 结尾扫描线
+  const scan=seg(u,0.90,0.99);
+  x.save(); x.globalAlpha=scan*0.25; x.fillStyle=C.cy;
+  x.fillRect(0,1080*scan,W,4); x.restore();
+}
+window.seekTo=draw;
+draw(0);
+</script>
+</body>
+</html>

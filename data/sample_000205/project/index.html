@@ -1,0 +1,90 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>MORPH — 点阵形变动效</title>
+<style>html,body{margin:0;padding:0;background:#0D0A1B;overflow:hidden}canvas{display:block;width:1920px;height:1080px}</style>
+</head><body><canvas id="c" width="1920" height="1080"></canvas><script>
+/* sample_000205 — 256点阵在三幕间连续形变：网格波→螺旋→花瓣，带连线与辉光 确定性逐帧，window.seekTo(t) */
+
+const c=document.getElementById('c'),x=c.getContext('2d');
+const W=1920,H=1080,TAU=Math.PI*2;
+const clamp01=t=>t<0?0:(t>1?1:t);
+const seg=(u,a,b)=>clamp01((u-a)/(b-a));
+const easeOut=t=>1-Math.pow(1-t,3);
+const easeIn=t=>t*t*t;
+const easeInOut=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const lerp=(a,b,t)=>a+(b-a)*t;
+function rnd(i,s){const v=Math.sin((i+1)*127.1+(s||0)*311.7)*43758.5453;return v-Math.floor(v);}
+function fill(bg){x.fillStyle=bg;x.fillRect(0,0,W,H);}
+function disc(px,py,r,col,a){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.beginPath();x.arc(px,py,Math.max(0,r),0,TAU);x.fill();x.restore();}
+function ring(px,py,r,col,w,a,arc){x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.beginPath();x.arc(px,py,Math.max(0,r),0,arc||TAU);x.stroke();x.restore();}
+function rect(px,py,w,h,col,a){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.fillRect(px,py,w,h);x.restore();}
+function line(x1,y1,x2,y2,col,w,a){x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();}
+function txt(s,px,py,size,col,a,align,weight){x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=col;x.font=(weight||700)+' '+size+'px "Arial Black","Microsoft YaHei",sans-serif';x.textAlign=align||'left';x.textBaseline='middle';x.fillText(s,px,py);x.restore();}
+function glow(px,py,r,col,a){const g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,col);g.addColorStop(1,'rgba(0,0,0,0)');x.save();x.globalAlpha=a===undefined?1:a;x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,TAU);x.fill();x.restore();}
+function trail(pts,col,w,a){if(pts.length<2)return;x.save();x.globalAlpha=a===undefined?1:a;x.strokeStyle=col;x.lineWidth=w||2;x.lineJoin='round';x.lineCap='round';x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)x.lineTo(pts[i][0],pts[i][1]);x.stroke();x.restore();}
+function bez(p0,p1,p2,p3,t){const mt=1-t;return [mt*mt*mt*p0[0]+3*mt*mt*t*p1[0]+3*mt*t*t*p2[0]+t*t*t*p3[0],mt*mt*mt*p0[1]+3*mt*mt*t*p1[1]+3*mt*t*t*p2[1]+t*t*t*p3[1]];}
+function chapterLabel(name,idx,total){
+  const y=1010;
+  rect(90,y-18,4,34,'#fff',.5);
+  txt(name,110,y,26,'#fff',.8,'left',600);
+  for(let i=0;i<total;i++) disc(1560+i*36,y,i===idx?'#fff':'#fff',i===idx?.95:.25,7);
+}
+
+
+const D=30,N=16;
+const PAL=['#FF3D81','#00E5FF','#FFE066'];
+function shapes(i,u){
+  const r=Math.floor(i/N),c=i%N;
+  const gx=250+c*(1420/(N-1)),gy=170+r*(740/(N-1));
+  const p0=[gx,gy+Math.sin(u*5+c*0.45+r*0.3)*26];
+  const ang=i*0.31+u*1.8,rad=30+Math.sqrt(i)*10.5;
+  const p1=[W/2+Math.cos(ang)*rad,H/2+Math.sin(ang)*rad*0.62];
+  const a=i/N*TAU*3+u*0.9,rr=110+300*Math.abs(Math.sin(a*1.6));
+  const p2=[W/2+Math.cos(a)*rr,H/2+Math.sin(a)*rr*0.86];
+  // 第四形态：星芒（供第三幕持续 Morph，避免末段定格）
+  const a2=i/N*TAU*5+u*0.5,rr2=170+280*Math.abs(Math.sin(a2*0.8));
+  const p3=[W/2+Math.cos(a2)*rr2,H/2+Math.sin(a2)*rr2*0.9];
+  return [p0,p1,p2,p3];
+}
+function draw(t){
+  const u=clamp01(t/D);
+  fill('#0D0A1B');
+  const phase=u*3,ci=Math.min(2,Math.floor(phase)),pf=phase-ci;
+  // 第三幕(ci=2)花瓣→星芒持续Morph；前两幕在幕初快速Morph
+  const morph=ci===2?easeInOut(seg(pf,0.04,0.88)):seg(pf,0,0.28);
+  const col=PAL[Math.min(2,ci)];
+  // 背景辉光
+  glow(W/2,H/2,420,col,0.10);
+  const pts=[];
+  for(let i=0;i<N*N;i++){
+    const sh=shapes(i,u);
+    const toIdx=ci+1; // 0→1→2→3(星芒)
+    const from=sh[ci],to=sh[toIdx];
+    const px=lerp(from[0],to[0],morph);
+    const py=lerp(from[1],to[1],morph);
+    pts.push([px,py]);
+  }
+  // 连线（网格感）
+  x.save();x.globalAlpha=0.16;x.strokeStyle=col;x.lineWidth=1;
+  x.beginPath();
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const i=r*N+c,p=pts[i];
+    if(c<N-1){x.moveTo(p[0],p[1]);x.lineTo(pts[i+1][0],pts[i+1][1]);}
+    if(r<N-1){x.moveTo(p[0],p[1]);x.lineTo(pts[i+N][0],pts[i+N][1]);}
+  }
+  x.stroke();x.restore();
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i],sz=2+rnd(i,5)*2.4;
+    glow(p[0],p[1],9,col,0.3);disc(p[0],p[1],sz,'#fff',0.9);
+  }
+  const titles=['GRID / WAVE','SPIRAL / FLOW','PETAL / BLOOM'];
+  const ta=seg(pf,0,0.15);
+  txt(titles[ci],W/2,88,56,'#fff',ta,'center',900);
+  txt('点阵形变 · 三幕连续 Morph',W/2,146,23,PAL[ci],ta,'center',500);
+  const bw=180,bx=W/2-1.5*bw-18;
+  for(let i=0;i<3;i++){
+    rect(bx+i*(bw+18),1004,bw,6,i<=ci?PAL[ci]:'#4a4560',ta*(i===ci?0.95:0.4));
+    txt(String(i+1).padStart(2,'0'),bx+i*(bw+18),1036,18,i<=ci?'#fff':'#6a6580',ta*0.8,'left',700);
+  }
+}
+
+window.seekTo=draw;draw(0);
+</script></body></html>
