@@ -47,16 +47,17 @@ mg_demo_4794/
 
 ## 复现命令
 
+全部脚本在 `scripts/` 目录，以下命令在仓库根目录执行：
+
 ```bash
-cd mg_demo_4794
-npm install playwright-core@1.66.0
-python gen_60s.py           # 000208-210（60s 组）
-python gen_demos_a.py       # 000204-207（版式/205-206 章节布局）
-python gen_rework.py        # 000201/204/207 最终版（R3 重做：构成拼贴/丝带/折纸）— 必须最后跑，覆盖 204/207
-# 注意构建顺序：先 gen_60s，再 gen_demos_a，最后 gen_rework（204/207 以 gen_rework 为准）
-node render.js 4794 sample_000201 12 24
+npm install --prefix scripts playwright-core@1.66.0
+python scripts/gen_60s.py           # 000208-210（60s 组）
+python scripts/gen_demos_a.py       # 000204-207（版式/205-206 章节布局）
+python scripts/gen_rework.py        # 000201/204/207 最终版 — 必须最后跑，覆盖 204/207
+# 构建顺序：先 gen_60s，再 gen_demos_a，最后 gen_rework（204/207 以 gen_rework 为准）
+node scripts/render.js 4794 sample_000201 12 24
 # ... 逐组渲染，参数 = <pid> <sample_id> <seconds> <fps>
-python build10.py           # 组装 + metadata + 自检
+python scripts/build10.py           # 组装 + metadata + 自检
 ```
 
 渲染原理：每组 HTML 暴露 `window.seekTo(t)`，脚本按 `t=i/fps` 逐帧设定动画状态并截图（确定性，避免录屏掉帧/卡顿），再按 24fps 编码 MP4。同一命令可复现一致画面。
